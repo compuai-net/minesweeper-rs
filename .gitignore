@@ -1,0 +1,14 @@
+﻿/target
+*.log
+build.ps1
+shot*.png
+crop*.png
+out.txt
+err.txt
+
+/test-pil.png
+/test8.png
+/crc_check.py
+/fix_writepng.py
+
+/third_party
