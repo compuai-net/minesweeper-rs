@@ -1,4 +1,4 @@
-// Minesweeper â€“ Rust + SDL2 (direct canvas), Port des Java-Swing-Minesweepers.
+﻿// Minesweeper Ã¢â‚¬â€œ Rust + SDL2 (direct canvas), Port des Java-Swing-Minesweepers.
 //
 // Features:
 //  - 4 Schwierigkeiten (1-4), erstes Klick setzt Minen (3x3-frei), Flood-Fill, Chord (Mittelklick)
@@ -393,6 +393,7 @@ struct App {
     fps_count: u32,
     fps_window_start: Instant,
     dst_ptr: *mut SurfaceRef,
+    tex_creater: Option<sdl2::render::TextureCreator<sdl2::video::WindowContext>>,
 }
 
 fn ease_out_back(t: f64) -> f64 {
@@ -452,6 +453,7 @@ impl App {
             fps_count: 0,
             fps_window_start: Instant::now(),
             dst_ptr: std::ptr::null_mut(),
+            tex_creater: None,
         };
         app.new_game(0);
         app
@@ -877,7 +879,14 @@ impl App {
         let _ = s.set_color_key(true, Color::RGB(0, 0, 0));
         let (sw, sh) = (s.width(), s.height());
         let dst = Rect::new((cx - sw as i32 / 2).max(0), (cy - sh as i32 / 2).max(0), sw, sh);
-        blit_surface(&mut s, self.dst_ptr, dst);
+        // Fenster-Canvas: Textur-Blit (Canvas<Window> hat kein surface_mut).
+        if self.tex_creater.is_none() {
+            blit_surface(&mut s, self.dst_ptr, dst);
+            return;
+        }
+        let Some(creater) = self.tex_creater.as_ref() else { return; };
+        let Ok(tex) = creater.create_texture_from_surface(&s) else { return; };
+        let _ = canvas.copy(&tex, None, Some(dst));
     }
 
     fn draw_text_centered<C: RenderTarget>(&self, canvas: &mut Canvas<C>, text: &str, cx: i32, cy: i32, font: Option<&Font<'static, 'static>>, color: Rgb) {
@@ -1007,13 +1016,20 @@ impl App {
     }
 
     /// Blit einer Ziffer als Glyph-Textur (TTF-Pfad)
-    fn blit_glyph<C: RenderTarget>(&self, _canvas: &mut Canvas<C>, f: &Font<'static, 'static>, text: &str, cx: i32, cy: i32, color: Rgb) {
+    fn blit_glyph<C: RenderTarget>(&self, canvas: &mut Canvas<C>, f: &Font<'static, 'static>, text: &str, cx: i32, cy: i32, color: Rgb) {
         let Ok(surface) = f.render(text).solid(color.to_color()) else { return };
         let mut s = surface;
         let _ = s.set_color_key(true, Color::RGB(0, 0, 0));
         let (sw, sh) = (s.width(), s.height());
         let dst = Rect::new((cx - sw as i32 / 2).max(0), (cy - sh as i32 / 2).max(0), sw, sh);
-        blit_surface(&mut s, self.dst_ptr, dst);
+        let dst = Rect::new((cx - sw as i32 / 2).max(0), (cy - sh as i32 / 2).max(0), sw, sh);
+        let Some(creater) = self.tex_creater.as_ref() else { return; };
+        if self.tex_creater.is_none() {
+            blit_surface(&mut s, self.dst_ptr, dst);
+            return;
+        }
+        let Ok(tex) = creater.create_texture_from_surface(&s) else { return; };
+        let _ = canvas.copy(&tex, None, Some(dst));
     }
     fn draw_mine<C: RenderTarget>(&self, canvas: &mut Canvas<C>, px: i32, py: i32, t: Theme, exploded: bool) {
         let cs = self.cell_size as f64;
@@ -1415,6 +1431,8 @@ fn main() {
     app.font_num_bold = font_num_bold;
     app.font_ui = font_ui;
     app.font_ui_big = font_ui_big;
+    let tex_creater = canvas.texture_creator();
+    app.tex_creater = Some(tex_creater);
     let mut in_menu = false;
     let mut last_click = Instant::now();
     // ---- --shot: deterministischer Framebuffer-Readback ----
@@ -1423,6 +1441,7 @@ fn main() {
         let surf = Surface::new(WIN_W, WIN_H, PixelFormatEnum::RGBA32).expect("surface");
         let mut target = sdl2::render::SurfaceCanvas::from_surface(surf).expect("canvas");
         app.dst_ptr = target.surface_mut() as *mut SurfaceRef;
+        app.tex_creater = None; // Shot-Pfad: Surface-Blit statt Textur
         target.set_blend_mode(BlendMode::Blend);
         app.draw(&mut target);
 
