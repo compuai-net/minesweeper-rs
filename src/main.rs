@@ -822,10 +822,12 @@ impl App {
                 if st == CellState::Flagged {
                     let wrong = self.board.lost && !self.board.mine[i];
                     self.draw_flag(canvas, px, py, x, y, t, wrong);
+                    let cnt = self.board.cnt[i];
+                    if cnt > 0 { let col = t.nums[(cnt as usize).min(8)].unwrap_or(t.text); let digit = (b'0' + cnt as u8) as char; self.draw_glyph_digit(canvas, digit, px + cs / 2, py + cs / 2, col); }
                 } else if st == CellState::Revealed && self.board.mine[i] && self.board.lost {
                     self.draw_mine(canvas, px, py, t, self.board.explode[i]);
                 }
-            }
+                }
         }
 
         // Schockwelle (Ring aus Punkten)
